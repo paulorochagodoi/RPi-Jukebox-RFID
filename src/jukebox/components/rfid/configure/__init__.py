@@ -41,8 +41,13 @@ def reader_install_dependencies(reader_path: str, dependency_install: str) -> No
             if dependency_install == 'auto' or pyil.input_yesno("Auto-configure system settings?", blank=True,
                                                                 prompt_color=Colors.lightgreen, prompt_hint=True):
                 print(f"{'=' * 80}")
-                subprocess.run('./setup.inc.sh', cwd=reader_path,
-                               shell=True, check=False)
+                try:
+                    subprocess.run('./setup.inc.sh', cwd=reader_path,
+                                   shell=True, check=True)
+                except subprocess.CalledProcessError as error:
+                    reader_name = os.path.basename(os.path.normpath(reader_path))
+                    raise RuntimeError(f"System setup for RFID reader '{reader_name}' failed "
+                                       f"with exit code {error.returncode}") from error
                 print(f"\n{'=' * 80}\nExecuting shell support commands  ... done!\n")
 
 

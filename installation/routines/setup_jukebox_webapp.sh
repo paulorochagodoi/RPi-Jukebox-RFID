@@ -106,7 +106,15 @@ _jukebox_webapp_check() {
 }
 
 _run_setup_jukebox_webapp() {
-    if [[ "$ENABLE_WEBAPP_PROD_DOWNLOAD" == true || "$ENABLE_WEBAPP_PROD_DOWNLOAD" == "release-only" ]] ; then
+    if [[ -v WEBAPP_LOCAL_BUNDLE ]]; then
+        local git_head_hash
+        git_head_hash=$(git -C "${INSTALLATION_PATH}" rev-parse --verify --quiet HEAD) \
+          || exit_on_error "Could not determine the installed commit"
+        python3 "${INSTALLATION_PATH}/installation/webapp_local_bundle.py" install \
+          --bundle "${WEBAPP_LOCAL_BUNDLE}" --destination "${INSTALLATION_PATH}/src/webapp/build" \
+          --commit "${git_head_hash}" \
+          || exit_on_error "Local Web App bundle failed validation. Check the bundle, checksum and installed commit."
+    elif [[ "$ENABLE_WEBAPP_PROD_DOWNLOAD" == true || "$ENABLE_WEBAPP_PROD_DOWNLOAD" == "release-only" ]] ; then
         if ! _jukebox_webapp_download; then
             local git_head_hash
             git_head_hash=$(git -C "${INSTALLATION_PATH}" rev-parse --verify --quiet HEAD) \
