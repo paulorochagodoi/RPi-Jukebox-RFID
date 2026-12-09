@@ -40,6 +40,49 @@ Below you will find easy to adapt recipes for various configuration snippets.
 
 ## Input devices
 
+### Five buttons for playback and volume
+
+The ready-to-use `resources/default-settings/gpio.five-buttons.example.yaml` configures five
+normally-open momentary buttons. The numbers in the configuration are BCM GPIO numbers; the
+physical pin numbers below refer to the Raspberry Pi 4's 40-pin header.
+
+| Action | BCM GPIO | Physical pin |
+| --- | ---: | ---: |
+| Play / pause | 22 | 15 |
+| Next track | 23 | 16 |
+| Previous track | 24 | 18 |
+| Volume up | 5 | 29 |
+| Volume down | 6 | 31 |
+
+Connect one side of each button to its GPIO and the other side to a GND pin (for example,
+physical pin 6). All buttons can share GND. The internal pull-up is enabled, so do not connect
+the buttons to 3.3 V or 5 V. Power off the Pi before wiring and check the header orientation.
+
+```text
+GPIO 22 / 23 / 24 / 5 / 6  ---[ normally-open button ]--- GND
+```
+
+Each volume press changes the volume by five; holding it repeats the action every 0.75 seconds.
+The 50 ms debounce time filters brief contact bounce. These pins avoid SPI0 GPIO 7–11 and GPIO 4
+(RC522), UART GPIO 14–15 (RDM6300), and GPIO 18–21 reserved for audio or SPI1. Check any other
+connected peripherals before wiring. GPIO 4 and the UART wiring depend on your reader configuration.
+
+To activate this example from the repository root, first back up any existing `gpio.yaml`, then:
+
+```bash
+cp resources/default-settings/gpio.five-buttons.example.yaml shared/settings/gpio.yaml
+```
+
+Set `gpioz.enable: true` and `gpioz.config_file: ../../shared/settings/gpio.yaml` in
+`shared/settings/jukebox.yaml` as shown above, then restart the user service:
+
+```bash
+systemctl --user restart jukebox-daemon.service
+```
+
+The example replaces the active GPIO configuration; merge existing button or output entries
+instead if you need to keep them. Hardware behavior still needs to be checked on the assembled Pi.
+
 Configuring input devices consists of 2 aspects:
 
 1. Define an input device and configure it's parameters. All available

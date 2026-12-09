@@ -1,0 +1,55 @@
+# Five normally-open buttons, each connected between its BCM GPIO and GND.
+pin_factory:
+  type: rpigpio.RPiGPIOFactory
+input_devices:
+  PlayPause:
+    type: Button
+    kwargs:
+      pin: 22
+      pull_up: true
+      bounce_time: 0.05
+    actions:
+      on_press:
+        alias: toggle
+  Next:
+    type: Button
+    kwargs:
+      pin: 23
+      pull_up: true
+      bounce_time: 0.05
+    actions:
+      on_press:
+        alias: next_song
+  Previous:
+    type: Button
+    kwargs:
+      pin: 24
+      pull_up: true
+      bounce_time: 0.05
+    actions:
+      on_press:
+        alias: prev_song
+  VolumeUp:
+    type: Button
+    kwargs:
+      pin: 5
+      pull_up: true
+      bounce_time: 0.05
+      hold_time: 0.75
+      hold_repeat: true
+    actions:
+      on_press:
+        alias: change_volume
+        args: 5
+  VolumeDown:
+    type: Button
+    kwargs:
+      pin: 6
+      pull_up: true
+      bounce_time: 0.05
+      hold_time: 0.75
+      hold_repeat: true
+    actions:
+      on_press:
+        alias: change_volume
+        args: -5
