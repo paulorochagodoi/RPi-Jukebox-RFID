@@ -1,11 +1,14 @@
 [Unit]
-Description=Automatically generates an wifi hotspot when a valid SSID is not in range
-After=multi-user.target
-Requires=network-online.target
+Description=Automatically generates a wifi hotspot when no known WiFi network is available
+# no Requires=network-online.target: without a known WiFi that target never comes up
+After=NetworkManager.service
+Wants=NetworkManager.service
 
 [Service]
-Type=simple
+# oneshot: the timer does not start a second run while a check (incl. grace wait) is running
+Type=oneshot
 ExecStart=%%AUTOHOTSPOT_SCRIPT%%
+TimeoutStartSec=300
 
 [Install]
 WantedBy=multi-user.target

@@ -48,6 +48,14 @@ Do you want to disable IPv6? [Y/n]"
   log "DISABLE_IPv6=${DISABLE_IPv6}"
 }
 
+_autohotspot_masked_password() {
+    if [[ ${#AUTOHOTSPOT_PASSWORD} -ge 8 ]]; then
+        echo "******** (${#AUTOHOTSPOT_PASSWORD} characters, hidden)"
+    else
+        echo "<not set, required>"
+    fi
+}
+
 _option_autohotspot() {
     # ENABLE_AUTOHOTSPOT
     clear_c
@@ -77,17 +85,29 @@ Do you want to enable an Autohotspot? [y/N]"
         AUTOHOTSPOT_SSID="${AUTOHOTSPOT_SSID}_${local_hostname}"
         AUTOHOTSPOT_SSID="${AUTOHOTSPOT_SSID:0:32}"
 
+        # default country: the one already configured on this Pi (not 00 = unset)
+        local current_country
+        current_country=$(iw reg get 2>/dev/null | sed -n 's/^country \([A-Z][A-Z]\):.*/\1/p' | head -n1)
+        if [[ -n "$current_country" ]]; then
+            AUTOHOTSPOT_COUNTRYCODE="$current_country"
+        fi
+
         local response_autohotspot
         while [[ $response_autohotspot != "n" ]]
         do
             print_c "
 --- Current configuration for Autohotpot
 SSID              : $AUTOHOTSPOT_SSID
-Password          : $AUTOHOTSPOT_PASSWORD
+Password          : $(_autohotspot_masked_password)
 WiFi Country Code : $AUTOHOTSPOT_COUNTRYCODE
 IP                : $AUTOHOTSPOT_IP
 Do you want to change this values? [y/N]"
             read -r response_autohotspot
+            if [[ ${#AUTOHOTSPOT_PASSWORD} -lt 8 ]]; then
+                # there is no default password, the user has to choose one
+                print_c "No hotspot password set yet, please enter the values."
+                response_autohotspot=y
+            fi
             case "$response_autohotspot" in
                 [yY][eE][sS]|[yY])
                     local response_ssid=""
@@ -103,9 +123,9 @@ Do you want to change this values? [y/N]"
                     local response_pw_length=0
                     while [[ $response_pw_length -lt 8 || $response_pw_length -gt 63 ]]
                     do
-                        print_c "Please type the new password (must be between 8 and 63 characters long):"
-                        read -r response_pw
-                        response_pw_length=$(get_string_length ${response_pw})
+                        print_c "Please type the new password (must be between 8 and 63 characters long, not shown):"
+                        read -rs response_pw
+                        response_pw_length=${#response_pw}
                     done
 
                     local response_country_code=""
@@ -137,7 +157,7 @@ Do you want to change this values? [y/N]"
     echo "ENABLE_AUTOHOTSPOT=${ENABLE_AUTOHOTSPOT}"
     if [ "$ENABLE_AUTOHOTSPOT" = true ]; then
         echo "AUTOHOTSPOT_SSID=${AUTOHOTSPOT_SSID}"
-        echo "AUTOHOTSPOT_PASSWORD=${AUTOHOTSPOT_PASSWORD}"
+        echo "AUTOHOTSPOT_PASSWORD=<hidden, ${#AUTOHOTSPOT_PASSWORD} characters>"
         echo "AUTOHOTSPOT_COUNTRYCODE=${AUTOHOTSPOT_COUNTRYCODE}"
         echo "AUTOHOTSPOT_IP=${AUTOHOTSPOT_IP}"
     fi

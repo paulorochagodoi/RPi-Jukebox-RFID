@@ -1,9 +1,9 @@
 [Unit]
-Description=Timer to run the %%AUTOHOTSPOT_SERVICE%% every 2 mins
+Description=Timer to run the %%AUTOHOTSPOT_SERVICE%% about once a minute
 
 [Timer]
-OnBootSec=0min
-OnCalendar=*:0/2
+OnBootSec=20s
+OnUnitInactiveSec=60s
 Unit=%%AUTOHOTSPOT_SERVICE%%
 
 [Install]

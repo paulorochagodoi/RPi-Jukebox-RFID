@@ -46,7 +46,9 @@ _install_autohotspot_dhcpcd() {
     sudo cp "${AUTOHOTSPOT_DHCPCD_RESOURCES_PATH}"/hostapd.conf "${AUTOHOTSPOT_HOSTAPD_CONF_FILE}"
     sudo sed -i "s|%%WIFI_INTERFACE%%|${WIFI_INTERFACE}|g" "${AUTOHOTSPOT_HOSTAPD_CONF_FILE}"
     sudo sed -i "s|%%AUTOHOTSPOT_SSID%%|${AUTOHOTSPOT_SSID}|g" "${AUTOHOTSPOT_HOSTAPD_CONF_FILE}"
-    sudo sed -i "s|%%AUTOHOTSPOT_PASSWORD%%|${AUTOHOTSPOT_PASSWORD}|g" "${AUTOHOTSPOT_HOSTAPD_CONF_FILE}"
+    local escaped_password
+    escaped_password=$(printf '%s' "${AUTOHOTSPOT_PASSWORD}" | sed -e 's/[\\&|]/\\&/g')
+    sudo sed -i "s|%%AUTOHOTSPOT_PASSWORD%%|${escaped_password}|g" "${AUTOHOTSPOT_HOSTAPD_CONF_FILE}"
     sudo sed -i "s|%%AUTOHOTSPOT_COUNTRYCODE%%|${AUTOHOTSPOT_COUNTRYCODE}|g" "${AUTOHOTSPOT_HOSTAPD_CONF_FILE}"
 
 

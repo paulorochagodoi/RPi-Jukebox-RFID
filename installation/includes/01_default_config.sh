@@ -5,9 +5,12 @@ DISABLE_IPv6=true
 ENABLE_AUTOHOTSPOT=false
 AUTOHOTSPOT_PROFILE="Phoniebox_Hotspot"
 AUTOHOTSPOT_SSID="$AUTOHOTSPOT_PROFILE"
-AUTOHOTSPOT_PASSWORD="PlayItLoud!"
+# no default password on purpose: it must be set by the user (prompt or environment)
+AUTOHOTSPOT_PASSWORD="${AUTOHOTSPOT_PASSWORD:-}"
 AUTOHOTSPOT_IP="10.0.0.1"
 AUTOHOTSPOT_COUNTRYCODE="DE"
+# seconds to wait for a known WiFi before the hotspot starts
+AUTOHOTSPOT_GRACE_SECONDS=45
 DISABLE_BLUETOOTH=true
 DISABLE_BOOT_SCREEN=true
 DISABLE_BOOT_LOGS_PRINT=true

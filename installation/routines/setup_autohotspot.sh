@@ -2,6 +2,8 @@
 
 AUTOHOTSPOT_INTERFACES_CONF_FILE="/etc/network/interfaces"
 AUTOHOTSPOT_TARGET_PATH="/usr/bin/autohotspot"
+# root-only settings file (NetworkManager variant), holds the hotspot password
+AUTOHOTSPOT_CONF_FILE="${AUTOHOTSPOT_CONF_FILE:-/etc/phoniebox-autohotspot.conf}"
 AUTOHOTSPOT_SERVICE="autohotspot.service"
 AUTOHOTSPOT_SERVICE_PATH="${SYSTEMD_PATH}/${AUTOHOTSPOT_SERVICE}"
 AUTOHOTSPOT_TIMER="autohotspot.timer"
@@ -28,6 +30,10 @@ _get_last_ip_segment() {
 
 setup_autohotspot() {
     if [ "$ENABLE_AUTOHOTSPOT" == true ] ; then
+        # there is no default password; WPA2 needs 8 to 63 characters
+        if [[ ${#AUTOHOTSPOT_PASSWORD} -lt 8 || ${#AUTOHOTSPOT_PASSWORD} -gt 63 ]]; then
+            exit_on_error "ERROR: AUTOHOTSPOT_PASSWORD must be set (8 to 63 characters) when the Autohotspot is enabled"
+        fi
         local installed=false
         if [[ $(is_dhcpcd_enabled) == true || "${CI_RUNNING}" == "true" ]]; then
             run_with_log_frame _run_setup_autohotspot_dhcpcd "Install AutoHotspot"
