@@ -40,6 +40,14 @@ Below you will find easy to adapt recipes for various configuration snippets.
 
 ## Input devices
 
+Configuring input devices consists of 2 aspects:
+
+1. Define an input device and configure it's parameters. All available
+input devices can be found in class `components.gpio.gpioz.core.input_devices`.
+2. Assign an action to execute on input state change.
+Actions are defined as [RPC Commands](rpc-commands.md),
+just the same as for assigning card actions.
+
 ### Five buttons for playback and volume
 
 The ready-to-use `resources/default-settings/gpio.five-buttons.example.yaml` configures five
@@ -50,7 +58,7 @@ physical pin numbers below refer to the Raspberry Pi 4's 40-pin header.
 | --- | ---: | ---: |
 | Play / pause | 22 | 15 |
 | Next track | 23 | 16 |
-| Previous track | 24 | 18 |
+| Previous track | 17 | 11 |
 | Volume up | 5 | 29 |
 | Volume down | 6 | 31 |
 
@@ -59,13 +67,15 @@ physical pin 6). All buttons can share GND. The internal pull-up is enabled, so 
 the buttons to 3.3 V or 5 V. Power off the Pi before wiring and check the header orientation.
 
 ```text
-GPIO 22 / 23 / 24 / 5 / 6  ---[ normally-open button ]--- GND
+GPIO 22 / 23 / 17 / 5 / 6  ---[ normally-open button ]--- GND
 ```
 
 Each volume press changes the volume by five; holding it repeats the action every 0.75 seconds.
-The 50 ms debounce time filters brief contact bounce. These pins avoid SPI0 GPIO 7–11 and GPIO 4
-(RC522), UART GPIO 14–15 (RDM6300), and GPIO 18–21 reserved for audio or SPI1. Check any other
-connected peripherals before wiring. GPIO 4 and the UART wiring depend on your reader configuration.
+The configured debounce time is 50 ms; the actual filtering must be verified on the Pi. These pins
+avoid RC522 SPI0 GPIO 7–11, its default IRQ GPIO 24 and reset GPIO 25, GPIO 4 reserved for the
+RC522 installation, UART GPIO 14–15 (RDM6300), and GPIO 18–21 reserved for audio or SPI1. Check
+`pin_irq` and `pin_rst` in `shared/settings/rfid.yaml` and check other connected peripherals before
+wiring: for example, an OnOff SHIM can use GPIO 17.
 
 To activate this example from the repository root, first back up any existing `gpio.yaml`, then:
 
@@ -82,14 +92,6 @@ systemctl --user restart jukebox-daemon.service
 
 The example replaces the active GPIO configuration; merge existing button or output entries
 instead if you need to keep them. Hardware behavior still needs to be checked on the assembled Pi.
-
-Configuring input devices consists of 2 aspects:
-
-1. Define an input device and configure it's parameters. All available
-input devices can be found in class `components.gpio.gpioz.core.input_devices`.
-2. Assign an action to execute on input state change.
-Actions are defined as [RPC Commands](rpc-commands.md),
-just the same as for assigning card actions.
 
 ### Button: Toggle Playback
 

@@ -18,7 +18,7 @@ def test_example_buttons_and_repeated_volume():
     expected = {
         'PlayPause': (22, 'player', 'toggle', None),
         'Next': (23, 'player', 'next', None),
-        'Previous': (24, 'player', 'prev', None),
+        'Previous': (17, 'player', 'prev', None),
         'VolumeUp': (5, 'volume', 'change_volume', 5),
         'VolumeDown': (6, 'volume', 'change_volume', -5),
     }
@@ -32,6 +32,7 @@ def test_example_buttons_and_repeated_volume():
             entry = entries[name]
             assert entry['type'] == 'Button'
             assert entry['kwargs']['pin'] == pin
+            # This checks the configured value; physical debounce requires a Pi.
             assert entry['kwargs']['bounce_time'] == 0.05
             action = decode_rpc_command(entry['actions']['on_press'])
             assert (action['package'], action['method'], action['args']) == (package, method, args)
