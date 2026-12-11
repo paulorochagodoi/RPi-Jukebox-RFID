@@ -47,6 +47,8 @@ jobs:
         run: bash ./ci/installation/test_library_file_management_config.sh
       - name: Test RFID installation failure propagation
         run: bash ./ci/installation/test_rfid_install_failure.sh
+      - name: Test user service linger setup
+        run: bash ./ci/installation/test_jukebox_linger.sh
 
   run_raspbian_armv6_zmq:
     name: 'Raspberry Pi Debian bookworm armv6 ZMQ packages'

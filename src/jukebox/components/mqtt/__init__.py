@@ -13,6 +13,7 @@ import jukebox.publishing.subscriber
 
 from .mqtt_command_alias import legacy_mqtt_cmd, mqtt_cmd
 from .mqtt_const import Mqtt_Attributes, topics_to_send
+from .home_assistant import HomeAssistant
 from .utils import (
     get_args,
     get_current_time_milli,
@@ -42,6 +43,16 @@ class MQTT(threading.Thread):
         super().__init__(name="MqttClient")
         if mqtt_enabled:
             self._mqtt_client = client
+            self._attributes = {}
+            self._sync_lock = threading.RLock()
+            self._retry_timer = None
+            self._ha = None
+            if cfg.setndefault('mqtt', 'home_assistant', 'enable', value=False):
+                import jukebox.library
+                self._ha = HomeAssistant(
+                    client, base_topic, cfg.setndefault('mqtt', 'client_id', value='phoniebox-future3'),
+                    plugs.call, jukebox.library.create_music_library,
+                    prefix=cfg.setndefault('mqtt', 'home_assistant', 'discovery_prefix', value='homeassistant'))
             if legacy_support_enabled:
                 logger.info("Supporting legacy MQTT commands.")
                 self._available_cmds = {**mqtt_cmd, **legacy_mqtt_cmd}
@@ -57,6 +68,56 @@ class MQTT(threading.Thread):
         logger.debug("Subscribing to MQTT topics.")
         self._mqtt_client.message_callback_add(f'{base_topic}/cmd/#', self._on_cmd)
         self._mqtt_client.subscribe(f'{base_topic}/cmd/#', 0)
+        if self._ha:
+            self._mqtt_client.message_callback_add(f'{base_topic}/ha/cmd/#', self._on_ha_command)
+            self._mqtt_client.subscribe(f'{base_topic}/ha/cmd/#', 0)
+            status_topic = f'{self._ha.prefix}/status'
+            self._mqtt_client.message_callback_add(status_topic, self._on_ha_status)
+            self._mqtt_client.subscribe(status_topic, 0)
+
+    def _on_ha_command(self, client, userdata, msg):
+        try:
+            command = msg.topic[len(f'{base_topic}/ha/cmd/'):]
+            self._ha.command(command, msg.payload.decode('utf-8'))
+        except Exception:
+            logger.exception('Home Assistant MQTT command failed')
+
+    def _on_ha_status(self, client, userdata, msg):
+        if msg.payload == b'online' and self._ha:
+            try:
+                self.connected()
+            except Exception:
+                logger.exception('Could not republish Home Assistant discovery')
+
+    def connected(self):
+        self._subscribe()
+        self._sync_state()
+
+    def _sync_state(self):
+        with self._sync_lock:
+            if self._retry_timer is not None:
+                self._retry_timer.cancel()
+                self._retry_timer = None
+            if not self._keep_running or not self._mqtt_client.is_connected():
+                return
+            try:
+                state = self._publish('state', 'online', qos=1, retain=True)
+                version = self._publish('version', jukebox.version(), qos=1, retain=True)
+                if self._ha:
+                    ha_success = self._ha.connected()
+                else:
+                    ha_success = (self._publish('ha/availability', 'offline', qos=1, retain=True).rc
+                                  == paho_mqtt.MQTT_ERR_SUCCESS)
+                success = (state.rc == paho_mqtt.MQTT_ERR_SUCCESS
+                           and version.rc == paho_mqtt.MQTT_ERR_SUCCESS and ha_success)
+            except Exception:
+                logger.exception('Could not synchronize MQTT state')
+                success = False
+            if not success and self._keep_running:
+                logger.warning('MQTT synchronization failed; retrying')
+                self._retry_timer = threading.Timer(1, self._sync_state)
+                self._retry_timer.daemon = True
+                self._retry_timer.start()
 
     def _on_cmd(self, client, userdata, msg):
         cmd = split_topic(topic=msg.topic)
@@ -110,7 +171,7 @@ class MQTT(threading.Thread):
         logger.debug(
             f'Publishing to topic "{topic}" with payload "{payload}", qos={qos}, retain={retain}'
         )
-        self._mqtt_client.publish(
+        return self._mqtt_client.publish(
             topic=f"{base_topic}/{topic}",
             payload=json.dumps(payload),
             qos=qos,
@@ -140,6 +201,8 @@ class MQTT(threading.Thread):
     def _send_player_state(self, payload: Any):
         """Map player state data."""
         self._send_throttled(Mqtt_Attributes.STATE.value, payload["state"])
+        if self._ha:
+            self._ha.player_state(payload)
         for attr in ["title", "artist", "elapsed", "duration", "track", "file"]:
             if attr in payload:
                 self._send_throttled(Mqtt_Attributes[attr.upper()].value, payload[attr])
@@ -156,6 +219,8 @@ class MQTT(threading.Thread):
     def _send_volume(self, payload: Any):
         """Map volume data."""
         logger.debug(f"Sending volume update with payload: {payload}")
+        if self._ha:
+            self._ha.volume_state(payload)
         if legacy_support_enabled:
             self._send_throttled(Mqtt_Attributes.VOLUME.value, payload.get("volume"))
             self._send_throttled(Mqtt_Attributes.MUTE.value, bool(payload.get("mute")))
@@ -165,12 +230,8 @@ class MQTT(threading.Thread):
     def run(self) -> None:
         """Main loop of the MQTT thread."""
         logger.info("Starting MQTT Thread")
-        self._send_throttled("state", "online", qos=1, retain=True)
-        self._send_throttled("version", jukebox.version(), qos=1, retain=True)  # type: ignore
-        self._subscribe()
-
         sub = jukebox.publishing.subscriber.Subscriber(
-            "inproc://PublisherToProxy", topics_to_send
+            "inproc://PublisherToProxy", topics_to_send + (["core.plugins.loaded"] if self._ha else [])
         )
         while self._keep_running:
             topic, payload = sub.receive()
@@ -178,28 +239,44 @@ class MQTT(threading.Thread):
                 self._send_volume(payload)
             elif topic == "playerstatus":
                 self._send_player_state(payload)
+            elif topic == 'core.plugins.loaded':
+                self._ha.refresh_folders()
+                self._ha.initial_state()
         logger.info("Exiting MQTT Thread")
 
     def stop(self):
         """Stop the MQTT thread."""
         logger.info("Stopping MQTT Thread")
-        self._send_throttled("state", "offline", qos=1, retain=True)
+        with self._sync_lock:
+            self._keep_running = False
+            if self._retry_timer is not None:
+                self._retry_timer.cancel()
+                self._retry_timer = None
+        publication = self._publish("state", "offline", qos=1, retain=True)
+        try:
+            publication.wait_for_publish(timeout=2)
+        except (RuntimeError, ValueError):
+            logger.warning('Could not confirm MQTT offline publication')
 
-        self._keep_running = False
         self.listen_done.clear()
         self.action_done.set()
 
 
-mqtt: MQTT
-mqtt_client: paho_mqtt.Client
+mqtt: MQTT = None
+mqtt_client: paho_mqtt.Client = None
 
 
-def on_connect(client, userdata, flags, rc):
+def on_connect(client, userdata, flags, rc, *extra):
     """Start thread on successful MQTT connection."""
     global mqtt
     logger.debug(f"Connected with result code {rc} to {base_topic}")
-    mqtt = MQTT(client)
-    mqtt.start()
+    if rc != 0:
+        logger.error('MQTT connection rejected: %s', rc)
+        return
+    if mqtt is None:
+        mqtt = MQTT(client)
+        mqtt.start()
+    mqtt.connected()
 
 
 @plugs.initialize
@@ -209,8 +286,8 @@ def initialize():
 
     if mqtt_enabled:
         client_id = cfg.setndefault("mqtt", "client_id", value="phoniebox-future3")
-        username = cfg.setndefault("mqtt", "username", value="phoniebox-dev")
-        password = cfg.setndefault("mqtt", "password", value="phoniebox-dev")
+        username = cfg.setndefault("mqtt", "username", value=None)
+        password = cfg.setndefault("mqtt", "password", value=None)
         host = cfg.setndefault("mqtt", "host", value="127.0.0.1")
         port = cfg.setndefault("mqtt", "port", value=1883)
 
@@ -218,12 +295,17 @@ def initialize():
             f"Initializing MQTT client with client_id={client_id}, username={username}, host={host}, port={port}"
         )
         mqtt_client = paho_mqtt.Client(client_id=client_id)
-        mqtt_client.username_pw_set(username=username, password=password)
+        mqtt_client.max_queued_messages_set(100)
+        if username:
+            mqtt_client.username_pw_set(username=username, password=password)
+        if cfg.setndefault('mqtt', 'tls', 'enable', value=False):
+            ca_file = cfg.setndefault('mqtt', 'tls', 'ca_file', value=None)
+            mqtt_client.tls_set(ca_certs=ca_file)
         mqtt_client.on_connect = on_connect
         mqtt_client.will_set(
             topic=f"{base_topic}/state", payload=json.dumps("offline"), qos=1, retain=True
         )
-        mqtt_client.connect(host, port, 60)
+        mqtt_client.connect_async(host, port, 60)
         mqtt_client.loop_start()
         logger.info("MQTT client initialized and loop started")
     else:
@@ -235,9 +317,11 @@ def atexit(signal_id: int, **ignored_kwargs):
     global mqtt, mqtt_client
     if mqtt_enabled:
         logger.info("Executing atexit handler, stopping MQTT client")
-        mqtt.stop()
-        mqtt_client.loop_stop()
-        mqtt_client.disconnect()
+        if mqtt is not None:
+            mqtt.stop()
+        if mqtt_client is not None:
+            mqtt_client.loop_stop()
+            mqtt_client.disconnect()
         logger.info("MQTT client stopped and disconnected")
     else:
         logger.info("MQTT client is disabled")

@@ -55,6 +55,12 @@ _jukebox_core_register_as_service() {
   sudo sed -i "s|%%INSTALLATION_PATH%%|${INSTALLATION_PATH}|g" "${JUKEBOX_SERVICE_NAME}"
   sudo chmod 644 "${JUKEBOX_SERVICE_NAME}"
 
+  if [[ "${CI_RUNNING:-false}" == true ]]; then
+    print_lc "  Skipping linger in CI; user services require systemd on the target"
+  else
+    print_lc "  Enable user services at boot"
+    sudo loginctl enable-linger "${CURRENT_USER}" || exit_on_error "Failed to enable linger for ${CURRENT_USER}"
+  fi
   systemctl --user daemon-reload
   systemctl --user enable jukebox-daemon.service
 }
